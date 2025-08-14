@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>RAG AI Chat</title>
+  <style>
+    :root{
+      --bg: #0f1220;
+      --panel: rgba(255,255,255,0.08);
+      --panel-strong: rgba(255,255,255,0.12);
+      --border: rgba(255,255,255,0.12);
+      --text: #e5e7eb;
+      --muted: #a1a1aa;
+      --brand: #5b8cff;
+      --brand-2: #7c3aed;
+      --success:#10b981;
+      --warn:#f59e0b;
+      --gray:#6b7280;
+      --shadow: 0 10px 30px rgba(0,0,0,.35);
+      --radius: 16px;
+    }
+
+    *{margin:0;padding:0;box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial;
+      color:var(--text);
+      background:
+        radial-gradient(1000px 400px at -10% -10%, #243c5a33, transparent 60%),
+        radial-gradient(900px 500px at 110% 10%, #4c1d9533, transparent 60%),
+        radial-gradient(700px 400px at 50% 120%, #0ea5e933, transparent 60%),
+        linear-gradient(180deg, #0b0f1d, #101425 45%, #0b0f1d);
+      overflow:hidden;
+    }
+
+    /* Top bar */
+    .topbar{
+      height:64px;
+      display:flex; align-items:center; justify-content:space-between;
+      padding:0 20px;
+      border-bottom:1px solid var(--border);
+      backdrop-filter: blur(12px);
+      background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02));
+    }
+    .brand{
+      font-weight:700; letter-spacing:.3px; display:flex; align-items:center; gap:10px;
+      background: linear-gradient(90deg, #93c5fd, #c4b5fd, #5eead4);
+      -webkit-background-clip:text; background-clip:text; color:transparent;
+      font-size:18px;
+    }
+    .brand-badge{
+      font-size:12px; color:#c7d2fe; opacity:.9;
+      padding:3px 8px; border:1px solid var(--border); border-radius:999px;
+      background: var(--panel);
+    }
+    .chips{display:flex; gap:8px;}
+    .chip{
+      font-size:12px; padding:4px 10px; border-radius:999px;
+      border:1px solid var(--border); background:var(--panel); color:var(--text);
+    }
+
+    /* Layout */
+    .app{
+      height: calc(100% - 64px);
+      display:grid;
+      grid-template-columns: 280px 1fr 340px;
+      gap:16px;
+      padding:16px;
+    }
+    .panel{
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow:hidden;
+      display:flex; flex-direction:column;
+    }
+    .panel-header{
+      padding:14px 16px;
+      border-bottom:1px solid var(--border);
+      display:flex; align-items:center; justify-content:space-between; gap:10px;
+      background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02));
+    }
+    .panel-title{font-weight:600; letter-spacing:.2px}
+    .panel-body{padding:16px; overflow:auto}
+
+    /* Left panel */
+    .about p{color:var(--muted); line-height:1.6; margin-top:8px}
+    .list{display:flex; flex-direction:column; gap:8px; margin-top:12px}
+    .list .item{
+      padding:10px 12px; border:1px dashed var(--border);
+      border-radius:10px; background: rgba(255,255,255,0.04);
+    }
+    .status-grid{
+      margin-top:14px;
+      display:grid; grid-template-columns:1fr 1fr; gap:10px;
+    }
+    .stat{
+      border:1px solid var(--border); border-radius:12px;
+      padding:10px 12px; background:rgba(255,255,255,0.04);
+    }
+    .stat .label{font-size:12px;color:var(--muted)}
+    .stat .value{font-weight:700;margin-top:2px}
+
+    /* Center chat */
+    .chat { display:flex; flex-direction:column; min-height:0; position:relative; }
+    /* Moving dots background canvas */
+    .chat-bg{
+      position:absolute; inset:0;
+      z-index:1; pointer-events:none; opacity:.6; filter: blur(.2px) saturate(1.1);
+    }
+
+    .messages{
+      position:relative; z-index:2;
+      flex:1; padding:18px; overflow:auto;
+      display:flex; flex-direction:column; gap:14px;
+    }
+    .bubble{
+      max-width:70%;
+      padding:12px 14px; border-radius:14px;
+      position:relative; line-height:1.5; font-size:15px;
+      animation: fadeUp .25s ease both;
+      border:1px solid var(--border);
+      backdrop-filter: blur(6px);
+    }
+    .bubble.user{
+      margin-left:auto;
+      background: linear-gradient(180deg, rgba(91,140,255,.25), rgba(91,140,255,.12));
+      border-left: 3px solid #93c5fd;
+    }
+    .bubble.bot{
+      background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02));
+      border-left:3px solid #5b8cff;
+    }
+    .source-badge{
+      margin-top:6px; display:inline-block; font-size:11px; padding:3px 8px; border-radius:999px;
+      border:1px solid var(--border); background: rgba(255,255,255,.06);
+    }
+    .database{ color:#d1fae5; border-color:#10b981; }
+    .general { color:#ffecc7; border-color:#f59e0b; }
+    .casual  { color:#e5e7eb; border-color:#6b7280; }
+
+    .typing-row{ padding:0 18px 10px; position:relative; z-index:2; }
+    .typing{
+      width:max-content; padding:10px 12px; border-radius:14px;
+      background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.04));
+      border:1px solid var(--border);
+      display:flex; align-items:center; gap:6px;
+      animation: fadeUp .2s ease both;
+    }
+    .dot{ width:6px; height:6px; border-radius:50%; background:#c7d2fe; opacity:.8; }
+    .dot:nth-child(1){ animation: bounce 1.2s infinite ease-in-out }
+    .dot:nth-child(2){ animation: bounce 1.2s .2s infinite ease-in-out }
+    .dot:nth-child(3){ animation: bounce 1.2s .4s infinite ease-in-out }
+
+    .composer{
+      position:relative; z-index:2;
+      padding:12px; border-top:1px solid var(--border);
+      display:flex; align-items:center; gap:10px;
+      background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02));
+    }
+    .input{
+      flex:1; display:flex; gap:8px; align-items:center;
+      background: rgba(255,255,255,.06); border:1px solid var(--border);
+      border-radius: 999px; padding:8px 12px;
+    }
+    .input input{
+      flex:1; background:transparent; border:0; outline:none; color:var(--text);
+      font-size:15px;
+    }
+    .btn{
+      border:0; color:white; cursor:pointer; padding:10px 16px;
+      border-radius:999px; background: linear-gradient(90deg, var(--brand), var(--brand-2));
+      box-shadow: 0 8px 18px rgba(91,140,255,.25);
+      transition: transform .08s ease, box-shadow .2s ease, filter .2s ease;
+    }
+    .btn:hover{ transform: translateY(-1px); filter: brightness(1.05); }
+    .btn:active{ transform: translateY(0); }
+    .btn:disabled{ opacity:.6; cursor:not-allowed }
+
+    .mini{
+      border:1px solid var(--border); background:rgba(255,255,255,.06);
+      padding:8px 12px; border-radius:10px; color:var(--text); font-size:13px;
+    }
+
+    /* Right panel (visual-only editor) */
+    .toolbar{ display:flex; gap:8px; }
+    .pill{
+      padding:6px 10px; font-size:12px; border-radius:999px;
+      border:1px solid var(--border); background:rgba(255,255,255,.05);
+      color:var(--muted);
+      display:flex; align-items:center; gap:6px;
+      user-select:none;
+    }
+    .pill[aria-disabled="true"]{ opacity:.6; }
+    .file-preview{
+      margin-top:12px;
+      border:1px dashed var(--border);
+      border-radius:12px;
+      background: rgba(0,0,0,.2);
+      padding:12px; min-height:240px; white-space:pre-wrap; color:#d1d5db;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    }
+
+    /* Details for contexts in chat */
+    details{ margin-top:8px }
+    details summary{ cursor:pointer; color:#c7d2fe }
+
+    /* Animations */
+    @keyframes fadeUp{
+      from{ opacity:0; transform: translateY(8px) }
+      to{ opacity:1; transform: translateY(0) }
+    }
+    @keyframes bounce{
+     0%, 80%, 100% { transform: translateY(0); opacity: .6; }
+     40% { transform: translateY(-6px); opacity: 1; }
+    }
+
+
+    /* Responsive */
+    @media (max-width: 1100px){
+      .app{ grid-template-columns: 1fr; }
+      .hide-mobile{ display:none }
+      body{ overflow:auto }
+    }
+  </style>
+</head>
+<body>
+  <!-- Top bar -->
+  <div class="topbar">
+    <div class="brand">
+      <span>RAG AI Chat</span>
+      <span class="brand-badge">E5 + BM25 + Reranker</span>
+    </div>
+    <div class="chips">
+      <span class="chip" id="chipChunks">Chunks: -</span>
+      <span class="chip" id="chipApi">Gemini: -</span>
+    </div>
+  </div>
+
+  <!-- 3-column app -->
+  <div class="app">
+    <!-- LEFT: About -->
+    <section class="panel hide-mobile">
+      <div class="panel-header">
+        <div class="panel-title">📌 Hakkında</div>
+      </div>
+      <div class="panel-body about">
+        <p>Bu proje; <strong>BM25 + E5 Embedding + BGE Reranker</strong> hibrit arama ile
+          veriden bağlam toplayıp <strong>Gemini</strong> ile yanıt üretir.</p>
+
+        <div class="list">
+          <div class="item">⚙️ Arama: BM25 + FAISS (cosine)</div>
+          <div class="item">🧠 Embedding: multilingual-e5-base</div>
+          <div class="item">🔎 Reranker: BGE v2-m3</div>
+          <div class="item">☁️ LLM: Gemini (varsa)</div>
+        </div>
+
+        <div style="margin-top:16px; border-top:1px dashed var(--border); padding-top:14px">
+          <div class="panel-title" style="font-size:14px">👤 Kim tarafından yapıldı?</div>
+          <p>İsminizi ve proje notlarınızı buraya yazabilirsiniz.</p>
+        </div>
+
+        <div class="status-grid">
+          <div class="stat">
+            <div class="label">Veri Durumu</div>
+            <div class="value" id="statData">-</div>
+          </div>
+          <div class="stat">
+            <div class="label">Gemini</div>
+            <div class="value" id="statApi">-</div>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:8px; margin-top:14px">
+          <button class="mini" onclick="clearChat()">Sohbeti Temizle</button>
+          <button class="mini" onclick="reloadData()">Veriyi Yenile</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- CENTER: Chat -->
+    <section class="panel chat">
+      <!-- Moving dots canvas -->
+      <canvas class="chat-bg" id="chatCanvas"></canvas>
+
+      <div class="panel-header" style="position:relative; z-index:2;">
+        <div class="panel-title">💬 Sohbet</div>
+        <div class="toolbar">
+          <span class="pill">Durum: <span id="pillStatus">hazır</span></span>
+        </div>
+      </div>
+
+      <div class="messages" id="messages">
+        <div class="bubble bot">
+          <strong>Hoş geldiniz! 👋</strong><br>
+          Sorularınızı yazabilirsiniz. Örnek: “Merhaba”, “Özetle”, “Bir şey sorabilir miyim?”
+        </div>
+      </div>
+
+      <div class="composer">
+        <div class="input">
+          <input id="messageInput" type="text" placeholder="Sorunuzu yazın..." maxlength="1000"/>
+        </div>
+        <button id="sendButton" class="btn" onclick="sendMessage()">Gönder</button>
+      </div>
+    </section>
+
+    <!-- RIGHT: Visual-only data.txt editor -->
+    <section class="panel hide-mobile">
+      <div class="panel-header">
+        <div class="panel-title">📄 data.txt (Önizleme)</div>
+        <div class="toolbar">
+          <span class="pill" aria-disabled="true">➕ Ekle</span>
+          <span class="pill" aria-disabled="true">✏️ Düzenle</span>
+          <span class="pill" aria-disabled="true">🗑️ Sil</span>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="file-preview" id="filePreview">
+Kurumsoft / Lobitek veri setiniz burada görsel olarak önizlenir.
+Bu panel şu an sadece GÖRSEL amaçlıdır (butonlar pasif).
+
+Örnek:
+- "Kurumsoft nedir?"
+- "Depo-X hangi özellikleri sağlar?"
+- "Lobitek adresi nerede?"
+
+Gerçek içeriği göstermek isterseniz bu alanı backend'den doldurabilirsiniz.
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    let isTyping = false;
+
+    //— Utilities
+    function escapeHTML(s){
+      return s.replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    }
+    function nl2br(s){ return escapeHTML(s).replace(/\n/g,'<br>'); }
+    function scrollToBottom(){
+      const el = document.getElementById('messages');
+      el.scrollTop = el.scrollHeight;
+    }
+
+    //— Health check + topbar chips
+    async function checkHealth(){
+      try{
+        const res = await fetch('/health');
+        const h = await res.json();
+        const chunksTxt = h.data_loaded ? `${h.total_chunks} chunk` : 'Yok';
+        const apiTxt = h.gemini_available ? 'Aktif' : 'Pasif';
+
+        document.getElementById('chipChunks').textContent = `Chunks: ${chunksTxt}`;
+        document.getElementById('chipApi').textContent = `Gemini: ${apiTxt}`;
+        document.getElementById('statData').textContent = chunksTxt;
+        document.getElementById('statApi').textContent = apiTxt;
+      }catch{
+        document.getElementById('chipChunks').textContent = 'Chunks: ?';
+        document.getElementById('chipApi').textContent = 'Gemini: ?';
+        document.getElementById('statData').textContent = 'Hata';
+        document.getElementById('statApi').textContent = 'Hata';
+      }
+    }
+    checkHealth();
+
+    //— Typing indicator (animated dots)
+    function showTyping(){
+      if (isTyping) return;
+      isTyping = true;
+      document.getElementById('sendButton').disabled = true;
+
+      const row = document.createElement('div');
+      row.className = 'typing-row';
+      row.id = 'typingRow';
+      row.innerHTML = `
+        <div class="typing">
+          <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+        </div>`;
+      document.getElementById('messages').appendChild(row);
+      scrollToBottom();
+      document.getElementById('pillStatus').textContent = 'yazıyor...';
+    }
+    function hideTyping(){
+      isTyping = false;
+      document.getElementById('sendButton').disabled = false;
+      const t = document.getElementById('typingRow');
+      if (t) t.remove();
+      document.getElementById('pillStatus').textContent = 'hazır';
+    }
+
+    //— Enter to send
+    document.getElementById('messageInput').addEventListener('keypress', (e)=>{
+      if (e.key === 'Enter' && !isTyping) sendMessage();
+    });
+
+    //— Send message
+    async function sendMessage(){
+      const input = document.getElementById('messageInput');
+      const message = input.value.trim();
+      if (!message || isTyping) return;
+
+      addMessage('user', message);
+      input.value = '';
+      showTyping();
+
+      try{
+        const res = await fetch('/chat', {
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({ message })
+        });
+        const data = await res.json();
+        hideTyping();
+
+        // Bot + contexts (if any)
+        addMessage('bot', { text: data.answer, contexts: data.contexts || [] }, data.source);
+      }catch(err){
+        hideTyping();
+        addMessage('bot', 'Üzgünüm, bir hata oluştu. Tekrar deneyin.', 'error');
+      }
+    }
+
+    //— Add message bubble
+    function addMessage(sender, text, source=null){
+      const wrap = document.getElementById('messages');
+
+      const bubble = document.createElement('div');
+      bubble.className = `bubble ${sender === 'user' ? 'user' : 'bot'}`;
+
+      const content = typeof text === 'string' ? text : (text?.text ?? '');
+      bubble.innerHTML = nl2br(content);
+
+      if (sender === 'bot' && source && source !== 'error'){
+        const badge = document.createElement('div');
+        badge.className = `source-badge ${source}`;
+        badge.textContent = source === 'database' ? 'VERİ' :
+                            source === 'general'  ? 'GENEL' : 'SOHBET';
+        bubble.appendChild(badge);
+      }
+
+      if (sender === 'bot' && typeof text === 'object' && Array.isArray(text.contexts) && text.contexts.length){
+        const details = document.createElement('details');
+        const summary = document.createElement('summary');
+        summary.textContent = 'Kaynak bağlamı göster';
+        details.appendChild(summary);
+        text.contexts.forEach(c=>{
+          const p = document.createElement('p');
+          p.innerHTML = nl2br(c);
+          p.style.marginTop = '6px';
+          details.appendChild(p);
+        });
+        bubble.appendChild(details);
+      }
+
+      wrap.appendChild(bubble);
+      scrollToBottom();
+    }
+
+    //— Utilities: clear + reload
+    function clearChat(){
+      const wrap = document.getElementById('messages');
+      wrap.innerHTML = '';
+      addMessage('bot', 'Sohbet temizlendi! 🗑️<br>Yeni sorularınızı sorabilirsiniz.');
+    }
+    async function reloadData(){
+      try{
+        const res = await fetch('/reload_data', { method: 'POST' });
+        const data = await res.json();
+        addMessage('bot', `Veri yenilendi. Yüklenen chunk: <b>${escapeHTML(String(data.total_chunks))}</b>`);
+        checkHealth();
+      }catch(err){
+        addMessage('bot', 'Veri yenilenemedi.');
+      }
+    }
+
+    /* === Moving Dots Background for Chat Panel === */
+    const canvas = document.getElementById('chatCanvas');
+    const ctx = canvas.getContext('2d', { alpha: true });
+    let particles = [];
+    let rafId = null;
+
+    function resizeCanvas(){
+      const rect = canvas.parentElement.getBoundingClientRect();
+      canvas.width  = Math.floor(rect.width  * window.devicePixelRatio);
+      canvas.height = Math.floor((rect.height) * window.devicePixelRatio);
+      canvas.style.width  = rect.width + 'px';
+      canvas.style.height = rect.height + 'px';
+      ctx.setTransform(window.devicePixelRatio, 0, 0, window.devicePixelRatio, 0, 0);
+      spawnParticles();
+    }
+
+    function spawnParticles(){
+      const W = canvas.width / window.devicePixelRatio;
+      const H = canvas.height / window.devicePixelRatio;
+      const count = Math.min(120, Math.max(40, Math.floor((W*H)/22000))); // ekran alanına göre
+      particles = [];
+      for(let i=0;i<count;i++){
+        particles.push({
+          x: Math.random()*W,
+          y: Math.random()*H,
+          vx: (Math.random()*0.6 - 0.3),     // -0.3..0.3 px/frame
+          vy: (Math.random()*0.6 - 0.3),
+          r: Math.random()*1.8 + 0.6,        // 0.6..2.4 px
+          a: Math.random()*0.5 + 0.3,        // alpha 0.3..0.8
+          tw: Math.random()*Math.PI*2        // twinkle phase
+        });
+      }
+    }
+
+    function step(){
+      const W = canvas.width / window.devicePixelRatio;
+      const H = canvas.height / window.devicePixelRatio;
+
+      ctx.clearRect(0,0,W,H);
+
+      // bağlantı çizgileri için önce noktaları çizin
+      for(const p of particles){
+        p.x += p.vx;
+        p.y += p.vy;
+        p.tw += 0.02;
+
+        // Kenarlardan wrap-around
+        if (p.x < -10) p.x = W+10;
+        if (p.x > W+10) p.x = -10;
+        if (p.y < -10) p.y = H+10;
+        if (p.y > H+10) p.y = -10;
+
+        const flicker = 0.6 + Math.abs(Math.sin(p.tw))*0.4; // 0.6..1.0
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r * flicker, 0, Math.PI*2);
+        ctx.fillStyle = `rgba(173, 197, 255, ${p.a})`;
+        ctx.fill();
+      }
+
+      // yakındaki noktaları ince çizgilerle bağla
+      const maxDist = 110;
+      ctx.lineWidth = 0.6;
+      for(let i=0;i<particles.length;i++){
+        for(let j=i+1;j<particles.length;j++){
+          const a = particles[i], b = particles[j];
+          const dx = a.x - b.x, dy = a.y - b.y;
+          const d2 = dx*dx + dy*dy;
+          if (d2 < maxDist*maxDist){
+            const t = 1 - Math.sqrt(d2)/maxDist; // yakınsa daha opak
+            ctx.strokeStyle = `rgba(140, 180, 255, ${0.12 * t})`;
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.stroke();
+          }
+        }
+      }
+
+      rafId = requestAnimationFrame(step);
+    }
+
+    const debouncedResize = (()=> {
+      let to; 
+      return ()=>{ clearTimeout(to); to=setTimeout(()=>{ resizeCanvas(); }, 100); };
+    })();
+
+    window.addEventListener('resize', debouncedResize);
+    // İlk kurulum
+    resizeCanvas();
+    cancelAnimationFrame(rafId); rafId = requestAnimationFrame(step);
+  </script>
+</body>
+</html>
